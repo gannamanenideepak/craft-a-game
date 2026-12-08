@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Craft a Game — Block-Builder Game Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="mc-world">
+  <!-- Layered Pixel Landscape Background -->
+  <div class="world-sky" aria-hidden="true">
+    <div class="pixel-sun"></div>
+    <div class="pixel-stars"></div>
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+    <div class="cloud cloud-4"></div>
+    <div class="cloud cloud-5"></div>
+    <div class="pixel-bird bird-1"></div>
+    <div class="pixel-bird bird-2"></div>
+    <div class="pixel-bird bird-3"></div>
+    <div class="hills-back"></div>
+    <div class="hills-front"></div>
+    <div class="pixel-tree tree-left"></div>
+    <div class="pixel-tree tree-right"></div>
+
+    <!-- Ground Props: Fence, Signpost, Campfire, Flowers, Mushrooms, Grass Tufts -->
+    <div class="ground-props">
+      <div class="pixel-fence fence-left"></div>
+      <div class="pixel-fence fence-right"></div>
+      <div class="pixel-signpost"></div>
+      <div class="pixel-campfire">
+        <div class="campfire-flame"></div>
+      </div>
+      <div class="pixel-flower flower-red f1"></div>
+      <div class="pixel-flower flower-yellow f2"></div>
+      <div class="pixel-flower flower-blue f3"></div>
+      <div class="pixel-flower flower-yellow f4"></div>
+      <div class="pixel-flower flower-red f5"></div>
+      <div class="pixel-mushroom m1"></div>
+      <div class="pixel-mushroom m2"></div>
+      <div class="grass-tuft gt1"></div>
+      <div class="grass-tuft gt2"></div>
+      <div class="grass-tuft gt3"></div>
+      <div class="grass-tuft gt4"></div>
+    </div>
+
+    <div class="ground-strip">
+      <div class="grass-top"></div>
+      <div class="dirt-layer">
+        <div class="ore-fleck ore-gold o1"></div>
+        <div class="ore-fleck ore-cyan o2"></div>
+        <div class="ore-fleck ore-stone o3"></div>
+        <div class="ore-fleck ore-gold o4"></div>
+        <div class="ore-fleck ore-stone o5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fixed 100vh App Viewport -->
+  <div class="screen-shell">
+    <!-- Top HUD Bar -->
+    <header class="hud-bar">
+      <div class="hud-left">
+        <span id="key-status-pill" class="stone-badge">Checking Key...</span>
+      </div>
+
+      <div class="hud-right">
+        <button id="world-time-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle Day / Night">
+          Time: Day
+        </button>
+        <button id="mute-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle 8-bit sounds">
+          Sound: ON
+        </button>
+        <button id="settings-toggle-btn" class="stone-btn" type="button" aria-expanded="false">
+          Settings
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Settings Stone Modal/Drawer -->
+    <div id="settings-panel" class="settings-stone hidden" role="region" aria-label="Runtime Settings">
+      <div class="settings-row">
+        <label for="model-select">Gemini Model</label>
+        <select id="model-select" class="stone-input">
+          <option value="gemini/gemini-3.5-flash-lite" selected>gemini/gemini-3.5-flash-lite</option>
+          <option value="gemini/gemini-2.5-flash">gemini/gemini-2.5-flash</option>
+          <option value="gemini/gemini-2.5-flash-lite">gemini/gemini-2.5-flash-lite</option>
+          <option value="gemini/gemini-2.5-pro">gemini/gemini-2.5-pro</option>
+          <option value="custom">Custom model ID...</option>
+        </select>
+        <input
+          id="custom-model-input"
+          type="text"
+          class="stone-input hidden"
+          placeholder="e.g. gemini/gemini-3.5-flash-lite"
+        />
+      </div>
+      <div class="settings-row">
+        <label for="api-key-input">Gemini API Key (optional if .env set)</label>
+        <input
+          id="api-key-input"
+          type="password"
+          class="stone-input"
+          placeholder="Using server .env key"
+        />
+      </div>
+    </div>
+
+    <!-- Center Stage: Crafting Table OR 3-Worker Build Station -->
+    <main class="center-stage">
+      <div class="title-wrap">
+        <h1 class="block-title" aria-label="Craft a Game">CRAFT A GAME</h1>
+        <p class="block-subtitle">3-Agent Sandbox Studio · CrewAI × WebAssembly</p>
+      </div>
+
+      <!-- View 1: Oak-Plank Crafting Table -->
+      <section id="crafting-view" class="crafting-table" aria-label="Game Crafting Table">
+        <div class="plank-header">
+          <span class="plank-label">CRAFTING TABLE · GAME BLUEPRINT</span>
+          <span class="plank-hint">Ctrl/Cmd + Enter to craft</span>
+        </div>
+
+        <div class="book-frame">
+          <div class="book-spine" aria-hidden="true"></div>
+          <textarea
+            id="user-input"
+            class="book-textarea"
+            placeholder="Write your 2D game idea here — controls, mechanics, win/lose rules... or pick a cartridge from the hotbar below!"
+            aria-label="2D Game Idea Prompt"
+          ></textarea>
+        </div>
+
+        <div id="error-banner" class="error-stone hidden" role="alert"></div>
+
+        <div class="crafting-actions">
+          <button id="clear-btn" class="stone-btn" type="button">Clear Book</button>
+          <button id="run-btn" class="craft-btn is-disabled" type="button" disabled>
+            <span id="run-btn-text">Craft Live Game</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- View 2: 3-Worker Build Progress Station -->
+      <section id="build-view" class="build-table hidden" aria-label="Build Progress">
+        <div class="plank-header">
+          <span class="plank-label">WORKSHOP · BUILDING LIVE GAME</span>
+          <div class="build-header-actions">
+            <span id="run-status-badge" class="stone-badge">Running</span>
+            <button id="back-to-craft-btn" class="stone-btn stone-btn-sm" type="button">
+              Back to Table
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Blocky Workers -->
+        <div id="workers-grid" class="workers-grid">
+          <div class="worker-station" data-stage="0">
+            <div class="worker-avatar" id="worker-0"></div>
+            <div class="worker-info">
+              <div class="worker-role">Designer</div>
+              <div class="worker-status" id="worker-status-0">Waiting at desk...</div>
+            </div>
+          </div>
+          <div class="worker-station" data-stage="1">
+            <div class="worker-avatar" id="worker-1"></div>
+            <div class="worker-info">
+              <div class="worker-role">Developer</div>
+              <div class="worker-status" id="worker-status-1">Waiting at anvil...</div>
+            </div>
+          </div>
+          <div class="worker-station" data-stage="2">
+            <div class="worker-avatar" id="worker-2"></div>
+            <div class="worker-info">
+              <div class="worker-role">QA Tester</div>
+              <div class="worker-status" id="worker-status-2">Waiting to inspect...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segmented XP Bar -->
+        <div class="xp-wrap">
+          <div class="xp-meta">
+            <span id="xp-stage-text">Initializing crew...</span>
+            <span id="xp-percent-text">0%</span>
+          </div>
+          <div id="xp-bar" class="xp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
+
+        <!-- Error / Retry Box -->
+        <div id="build-error-box" class="error-stone hidden" role="alert">
+          <span id="build-error-msg"></span>
+          <button id="retry-btn" class="stone-btn stone-btn-sm" type="button">Retry</button>
+        </div>
+
+        <!-- Scrollable Stone Log / Stage Inspector -->
+        <div class="log-panel">
+          <div class="log-toolbar">
+            <div id="output-tabs" class="log-tabs"></div>
+            <div class="log-tools">
+              <button id="copy-btn" class="stone-btn stone-btn-sm" type="button">Copy</button>
+              <button id="download-btn" class="stone-btn stone-btn-sm" type="button">main.py</button>
+            </div>
+          </div>
+          <div id="output-body" class="log-scroll"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom 7-Slot Inventory Hotbar -->
+    <footer class="hotbar-dock" aria-label="Sample Game Hotbar">
+      <div class="hotbar-label">Try these games for example</div>
+      <div id="hotbar-tooltip" class="mc-tooltip hidden" role="tooltip">
+        <div class="tooltip-top">
+          <span id="tooltip-title" class="tooltip-title"></span>
+          <span id="tooltip-mode" class="tooltip-mode"></span>
+        </div>
+        <p id="tooltip-desc" class="tooltip-desc"></p>
+      </div>
+      <div id="presets-grid" class="hotbar" role="listbox" aria-label="Sample Games"></div>
+    </footer>
+  </div>
+
+  <!-- Achievement Unlocked Toast -->
+  <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
+    <div class="achievement-icon" aria-hidden="true">★</div>
+    <div class="achievement-text">
+      <div class="achievement-eyebrow">ACHIEVEMENT UNLOCKED!</div>
+      <div class="achievement-title">Live Game Crafted</div>
+    </div>
+    <button id="achievement-play-btn" class="craft-btn craft-btn-sm" type="button">Play</button>
+  </div>
+
+  <!-- Live Playable Game Modal -->
+  <div id="play-modal" class="play-modal hidden" role="dialog" aria-modal="true" aria-label="Play Live Game">
+    <div class="play-modal-box">
+      <div class="plank-header">
+        <span class="plank-label">LIVE WEBASSEMBLY ARCADE</span>
+        <div class="play-modal-actions">
+          <a id="live-link-anchor" href="#" target="_blank" rel="noopener noreferrer" class="live-url-chip"></a>
+          <button id="copy-link-btn" class="stone-btn stone-btn-sm" type="button">Copy Link</button>
+          <a id="open-game-btn" href="#" target="_blank" rel="noopener noreferrer" class="stone-btn stone-btn-sm">New Tab ↗</a>
+          <button id="close-modal-btn" class="stone-btn stone-btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <div class="play-modal-stage">
+        <iframe
+          id="game-iframe"
+          src="about:blank"
+          class="game-iframe"
+          title="Playable Pygame WebAssembly Build"
+          allow="autoplay; fullscreen"
+        ></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
