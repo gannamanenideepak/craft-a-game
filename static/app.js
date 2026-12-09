@@ -15,6 +15,9 @@ const els = {
   worldTimeBtn: document.getElementById("world-time-btn"),
   muteBtn: document.getElementById("mute-btn"),
   settingsToggleBtn: document.getElementById("settings-toggle-btn"),
+  mobileMenuBtn: document.getElementById("mobile-menu-btn"),
+  mobileTimeBtn: document.getElementById("mobile-time-btn"),
+  mobileMuteBtn: document.getElementById("mobile-mute-btn"),
   settingsPanel: document.getElementById("settings-panel"),
   modelSelect: document.getElementById("model-select"),
   customModelInput: document.getElementById("custom-model-input"),
@@ -232,15 +235,19 @@ function getSelectedModel() {
 }
 
 function updateMuteUI() {
-  els.muteBtn.textContent = state.muted ? "Sound: OFF" : "Sound: ON";
+  const label = state.muted ? "Sound: OFF" : "Sound: ON";
+  els.muteBtn.textContent = label;
   els.muteBtn.setAttribute("aria-pressed", String(state.muted));
+  if (els.mobileMuteBtn) els.mobileMuteBtn.textContent = label;
 }
 
 function updateWorldTimeUI() {
   const isNight = state.worldTime === "night";
+  const label = isNight ? "Time: Night" : "Time: Day";
   document.body.setAttribute("data-world", state.worldTime);
-  els.worldTimeBtn.textContent = isNight ? "Time: Night" : "Time: Day";
+  els.worldTimeBtn.textContent = label;
   els.worldTimeBtn.setAttribute("aria-pressed", String(isNight));
+  if (els.mobileTimeBtn) els.mobileTimeBtn.textContent = label;
 }
 
 function updateCraftButtonState() {
@@ -612,25 +619,35 @@ async function init() {
    EVENT LISTENERS
    ========================================================================== */
 
-els.worldTimeBtn.addEventListener("click", () => {
+function toggleWorldTime() {
   playClickSound();
   state.worldTime = state.worldTime === "night" ? "day" : "night";
   localStorage.setItem("craft_world_time", state.worldTime);
   updateWorldTimeUI();
-});
+}
 
-els.muteBtn.addEventListener("click", () => {
+function toggleMute() {
   state.muted = !state.muted;
   localStorage.setItem("craft_muted", String(state.muted));
   updateMuteUI();
   if (!state.muted) playClickSound();
-});
+}
 
-els.settingsToggleBtn.addEventListener("click", () => {
+function toggleSettingsPanel() {
   playClickSound();
   const isHidden = els.settingsPanel.classList.toggle("hidden");
   els.settingsToggleBtn.setAttribute("aria-expanded", String(!isHidden));
-});
+  if (els.mobileMenuBtn) {
+    els.mobileMenuBtn.setAttribute("aria-expanded", String(!isHidden));
+  }
+}
+
+els.worldTimeBtn.addEventListener("click", toggleWorldTime);
+els.muteBtn.addEventListener("click", toggleMute);
+els.settingsToggleBtn.addEventListener("click", toggleSettingsPanel);
+if (els.mobileTimeBtn) els.mobileTimeBtn.addEventListener("click", toggleWorldTime);
+if (els.mobileMuteBtn) els.mobileMuteBtn.addEventListener("click", toggleMute);
+if (els.mobileMenuBtn) els.mobileMenuBtn.addEventListener("click", toggleSettingsPanel);
 
 els.modelSelect.addEventListener("change", () => {
   els.customModelInput.classList.toggle("hidden", els.modelSelect.value !== "custom");

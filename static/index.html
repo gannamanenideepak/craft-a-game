@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body class="mc-world">
   <!-- Layered Pixel Landscape Background -->
@@ -69,20 +69,29 @@
       </div>
 
       <div class="hud-right">
-        <button id="world-time-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle Day / Night">
-          Time: Day
-        </button>
-        <button id="mute-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle 8-bit sounds">
-          Sound: ON
-        </button>
-        <button id="settings-toggle-btn" class="stone-btn" type="button" aria-expanded="false">
-          Settings
+        <div class="hud-desktop-controls">
+          <button id="world-time-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle Day / Night">
+            Time: Day
+          </button>
+          <button id="mute-btn" class="stone-btn" type="button" aria-pressed="false" title="Toggle 8-bit sounds">
+            Sound: ON
+          </button>
+          <button id="settings-toggle-btn" class="stone-btn" type="button" aria-expanded="false">
+            Settings
+          </button>
+        </div>
+        <button id="mobile-menu-btn" class="stone-btn mobile-only-btn" type="button" aria-expanded="false">
+          Menu ☰
         </button>
       </div>
     </header>
 
-    <!-- Collapsible Settings Stone Modal/Drawer -->
+    <!-- Collapsible Settings & Mobile Menu Drawer -->
     <div id="settings-panel" class="settings-stone hidden" role="region" aria-label="Runtime Settings">
+      <div class="mobile-quick-toggles">
+        <button id="mobile-time-btn" class="stone-btn stone-btn-sm" type="button">Time: Day</button>
+        <button id="mobile-mute-btn" class="stone-btn stone-btn-sm" type="button">Sound: ON</button>
+      </div>
       <div class="settings-row">
         <label for="model-select">Gemini Model</label>
         <select id="model-select" class="stone-input">
@@ -259,6 +268,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>
