@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body class="mc-world">
   <!-- Layered Pixel Landscape Background -->
@@ -159,6 +159,9 @@
           <span class="plank-label">WORKSHOP · BUILDING LIVE GAME</span>
           <div class="build-header-actions">
             <span id="run-status-badge" class="stone-badge">Running</span>
+            <button id="recraft-btn" class="stone-btn stone-btn-sm hidden" type="button" title="Run 3 AI agents fresh instead of cache">
+              Re-craft AI
+            </button>
             <button id="back-to-craft-btn" class="stone-btn stone-btn-sm" type="button">
               Back to Table
             </button>
@@ -202,7 +205,7 @@
         <!-- Error / Retry Box -->
         <div id="build-error-box" class="error-stone hidden" role="alert">
           <span id="build-error-msg"></span>
-          <button id="retry-btn" class="stone-btn stone-btn-sm" type="button">Retry</button>
+          <button id="retry-btn" class="stone-btn stone-btn-sm" type="button">Resume Step</button>
         </div>
 
         <!-- Scrollable Stone Log / Stage Inspector -->
@@ -268,6 +271,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

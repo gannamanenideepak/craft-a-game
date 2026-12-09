@@ -228,3 +228,114 @@ def build_crew(llm: LLM, task_callback=None) -> Crew:
         verbose=True,
         task_callback=task_callback,
     )
+
+
+def run_single_stage(stage_idx: int, llm: LLM, game_idea: str, prior_outputs: list[str]) -> str:
+    """Execute a single stage (0=Designer, 1=Developer, 2=QA) with prior stage outputs."""
+    if stage_idx == 0:
+        agent = Agent(
+            role="Creative Game Designer",
+            goal="Come up with fun, feasible game concepts and detailed mechanics based on user idea",
+            backstory=(
+                "You are an experienced game designer.\n"
+                "You excel at turning vague ideas into clear, exciting game designs including:\n"
+                "- core loop, rules, win/lose conditions\n"
+                "- basic entities (player, enemies, items)\n"
+                "- controls and feel\n"
+                "Keep it simple enough to implement in pure Python + Pygame in one file."
+            ),
+            verbose=True,
+            llm=llm,
+        )
+        task = Task(
+            description=(
+                f"Take the user's game idea: {game_idea}\n"
+                "1. Clarify and expand it into a fun, simple 2D game\n"
+                "2. Describe: objective, controls, entities, win/lose\n"
+                "3. Keep scope small (one level, basic mechanics)\n"
+                "Output format:\n"
+                "## Game Design Document\n"
+                "- Title: ...\n"
+                "- Genre: ...\n"
+                "- Objective: ...\n"
+                "- Controls: ...\n"
+                "- Entities: ...\n"
+                "- Mechanics: ..."
+            ),
+            expected_output="A clear markdown Game Design Document",
+            agent=agent,
+        )
+    elif stage_idx == 1:
+        design_doc = prior_outputs[0] if prior_outputs else game_idea
+        agent = Agent(
+            role="Senior Python Game Developer",
+            goal="Write clean, working Python code (using Pygame) for the described game",
+            backstory=(
+                "You are a senior software engineer specialized in Python game development with Pygame.\n"
+                "You write structured, readable code with:\n"
+                "- Proper game loop, event handling, drawing\n"
+                "- Comments explaining key parts\n"
+                "- Error handling where needed\n"
+                "You always produce a complete, runnable .py file."
+            ),
+            verbose=True,
+            llm=llm,
+        )
+        task = Task(
+            description=(
+                f"Using this Game Design Document:\n\n{design_doc}\n\n"
+                "Write a COMPLETE, standalone Python script using Pygame that is compatible with BOTH desktop Python and pygbag (WebAssembly).\n"
+                "- Include import asyncio, pygame, sys, random (if needed)\n"
+                "- Wrap the main game loop inside `async def main():` and call `asyncio.run(main())` at the bottom\n"
+                "- Call `await asyncio.sleep(0)` at the end of every frame inside the game loop (right after pygame.display.flip() / clock.tick())\n"
+                "- Use `pygame.font.Font(None, size)` instead of SysFont so fonts work in WebAssembly\n"
+                "- For any ball/paddle/wall collisions, prevent sticking: only bounce when moving toward the surface, snap the ball outside the colliding rect (e.g., `ball_rect.bottom = paddle_rect.top`), and set `vy = -abs(vy)`\n"
+                "- Do NOT call `pygame.quit()` or `sys.exit()` unless the user closes the window; keep the loop running cleanly\n"
+                "- Add simple comments\n"
+                "- Final answer MUST be ONLY the Python code in a ```python code block and Instructions on how to play the game"
+            ),
+            expected_output="A complete pygbag-compatible runnable Pygame Python script",
+            agent=agent,
+        )
+    else:
+        design_doc = prior_outputs[0] if len(prior_outputs) > 0 else game_idea
+        draft_code = prior_outputs[1] if len(prior_outputs) > 1 else ""
+        agent = Agent(
+            role="QA Engineer & Code Reviewer",
+            goal="Test, review, and improve the code for bugs, playability, and completeness",
+            backstory=(
+                "You are a meticulous QA engineer and code reviewer.\n"
+                "You carefully check:\n"
+                "- Does the code run without errors?\n"
+                "- Does it implement ALL the designed features?\n"
+                "- Is it fun/playable? Any obvious balance issues?\n"
+                "- Code style, variable names, comments\n"
+                "Suggest fixes or small improvements and output the FINAL improved code."
+            ),
+            verbose=True,
+            llm=llm,
+        )
+        task = Task(
+            description=(
+                f"Game Design Document:\n{design_doc}\n\n"
+                f"Draft Python Code:\n{draft_code}\n\n"
+                "Review the Python code above:\n"
+                "1. Check for syntax/runtime errors\n"
+                "2. Verify it matches the design document\n"
+                "3. Verify pygbag WebAssembly compatibility: `import asyncio`, `async def main():`, `await asyncio.sleep(0)` inside the game loop, `asyncio.run(main())` at the end, and `pygame.font.Font(None, ...)`\n"
+                "4. Check collision physics: ensure balls/entities cannot get stuck inside paddles or walls (must snap position outside collider and enforce directional velocity like `vy = -abs(vy)`)\n"
+                "5. Output the FINAL, improved, ready-to-run code\n"
+                "Your final answer MUST be ONLY the complete Python code in a ```python code block along with the instructions on how to play the game"
+            ),
+            expected_output="Final polished, pygbag-compatible Pygame Python script and instructions on how to play the game",
+            agent=agent,
+        )
+
+    mini_crew = Crew(
+        agents=[agent],
+        tasks=[task],
+        process=Process.sequential,
+        verbose=True,
+    )
+    result = mini_crew.kickoff()
+    return getattr(result, "raw", str(result))

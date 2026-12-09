@@ -1,7 +1,10 @@
-"""FastAPI backend for Multi-Agent Game Studio (CrewAI + Pygbag Live Link)."""
+"""FastAPI backend for PlayForge (CrewAI + Checkpointing + Fallback + Cached Presets + Pygbag)."""
 
+import ast
 import asyncio
+import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -11,14 +14,21 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from crewai import LLM
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.config import DEFAULT_MODEL, create_llm, has_server_api_key
+from app.config import (
+    DEFAULT_MODEL,
+    get_llm_candidates,
+    has_server_api_key,
+    is_fallback_worthy_error,
+)
 from app.crews.registry import get_crew_module, list_crews
+from app.preset_games import PRESET_GAMES
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -26,9 +36,9 @@ GAMES_DIR = BASE_DIR / "generated_games"
 GAMES_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
-    title="Multi-Agent Game Studio",
-    description="CrewAI 3-agent Game Development Crew with live playable WebAssembly output",
-    version="2.0.0",
+    title="PlayForge — Craft a Game",
+    description="CrewAI 3-agent Game Development Crew with checkpointing, fallback, cached presets, and WebAssembly output",
+    version="3.0.0",
 )
 
 app.add_middleware(
@@ -49,6 +59,27 @@ class RunCrewRequest(BaseModel):
     user_input: str = Field(..., min_length=1, description="Game idea prompt")
     model: str | None = Field(default=None, description="Optional Gemini model override")
     api_key: str | None = Field(default=None, description="Optional Gemini API key override")
+    force_recraft: bool = Field(default=False, description="Skip preset cache and run AI agents")
+
+
+class ResumeJobRequest(BaseModel):
+    """Optional overrides when resuming a failed job from its last checkpoint."""
+
+    model: str | None = Field(default=None)
+    api_key: str | None = Field(default=None)
+
+
+def _norm_text(text: str) -> str:
+    return " ".join(text.strip().lower().split())
+
+
+def match_preset(crew_meta: dict, user_input: str) -> dict | None:
+    """Return matching preset metadata if user_input matches a preset prompt."""
+    norm_in = _norm_text(user_input)
+    for preset in crew_meta.get("presets", []):
+        if _norm_text(preset["prompt"]) == norm_in:
+            return preset
+    return None
 
 
 def extract_python_code(raw_text: str) -> str:
@@ -59,9 +90,40 @@ def extract_python_code(raw_text: str) -> str:
     return raw_text.strip() + "\n"
 
 
-def build_playable_game(job_id: str, code: str) -> tuple[bool, str | None]:
-    """Write main.py for the job and compile it to WebAssembly using pygbag."""
-    job_dir = GAMES_DIR / job_id
+def smoke_test_game(code: str) -> tuple[bool, str | None]:
+    """Validate syntax, async pygbag structure, and optional headless pygame import."""
+    try:
+        ast.parse(code)
+    except SyntaxError as exc:
+        return False, f"SyntaxError at line {exc.lineno}: {exc.msg}"
+
+    if "asyncio" not in code or "async def main" not in code or "await asyncio.sleep" not in code:
+        return False, "Missing pygbag asyncio loop (async def main / await asyncio.sleep)."
+
+    if importlib.util.find_spec("pygame") is not None:
+        env = dict(os.environ)
+        env["SDL_VIDEODRIVER"] = "dummy"
+        env["SDL_AUDIODRIVER"] = "dummy"
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", code],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if proc.returncode != 0 and proc.stderr:
+                return False, proc.stderr.strip()[-400:]
+        except subprocess.TimeoutExpired:
+            # Running continuously for 2s without crashing means the game loop works!
+            pass
+
+    return True, None
+
+
+def build_playable_game(build_id: str, code: str) -> tuple[bool, str | None]:
+    """Write main.py for build_id and compile it to WebAssembly using pygbag."""
+    job_dir = GAMES_DIR / build_id
     job_dir.mkdir(parents=True, exist_ok=True)
     main_py = job_dir / "main.py"
     main_py.write_text(code, encoding="utf-8")
@@ -85,67 +147,133 @@ def build_playable_game(job_id: str, code: str) -> tuple[bool, str | None]:
         err = (proc.stderr or proc.stdout or "pygbag build failed").strip()
         return False, err[-800:]
 
-    # Disable pygbag's media-click blocker so the game renders immediately
     html = web_index.read_text(encoding="utf-8")
     html = html.replace("ume_block : 1", "ume_block : 0").replace("ume_block: 1", "ume_block: 0")
     web_index.write_text(html, encoding="utf-8")
     return True, None
 
 
-def _run_crew_job(job_id: str, crew_id: str, user_input: str, model: str | None, api_key: str | None):
-    """Execute the CrewAI pipeline and build the live playable game URL."""
+def _save_job_checkpoint(job_id: str):
+    """Persist job state to disk so failed runs can resume from the last stage."""
+    with JOBS_LOCK:
+        snap = dict(JOBS[job_id])
+    job_dir = GAMES_DIR / job_id
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "state.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
+
+
+def _load_job_state(job_id: str) -> dict[str, Any] | None:
+    with JOBS_LOCK:
+        if job_id in JOBS:
+            return dict(JOBS[job_id])
+    state_file = GAMES_DIR / job_id / "state.json"
+    if state_file.exists():
+        data = json.loads(state_file.read_text(encoding="utf-8"))
+        with JOBS_LOCK:
+            JOBS[job_id] = data
+        return dict(data)
+    return None
+
+
+def _run_stage_with_fallback(
+    crew_mod,
+    stage_idx: int,
+    user_input: str,
+    prior_outputs: list[str],
+    api_key: str | None,
+    model: str | None,
+) -> tuple[str, str]:
+    """Run one crew stage, automatically falling back across models/keys on quota/model errors."""
+    candidates = get_llm_candidates(api_key=api_key, model=model)
+    last_exc: Exception | None = None
+
+    for cand_model, cand_key in candidates:
+        try:
+            llm = LLM(model=cand_model, api_key=cand_key)
+            output = crew_mod.run_single_stage(stage_idx, llm, user_input, prior_outputs)
+            return output, cand_model
+        except Exception as exc:
+            last_exc = exc
+            if is_fallback_worthy_error(exc):
+                continue
+            raise
+
+    assert last_exc is not None
+    raise last_exc
+
+
+def _execute_pipeline(
+    job_id: str,
+    crew_id: str,
+    user_input: str,
+    model: str | None,
+    api_key: str | None,
+    start_stage: int = 0,
+):
+    """Execute stages from start_stage onward, checkpointing after each stage."""
     try:
         crew_mod = get_crew_module(crew_id)
         meta = crew_mod.CREW_META
-        llm = create_llm(api_key=api_key, model=model)
-
-        stage_outputs: list[dict[str, Any]] = []
         task_names = meta["tasks"]
         agent_roles = [a["role"] for a in meta["agents"]]
 
-        def on_task_complete(task_output):
-            idx = len(stage_outputs)
-            stage_outputs.append(
-                {
-                    "stage_index": idx,
-                    "task_name": task_names[idx] if idx < len(task_names) else f"Stage {idx + 1}",
-                    "agent_role": agent_roles[idx] if idx < len(agent_roles) else "Agent",
-                    "output": getattr(task_output, "raw", str(task_output)),
-                }
-            )
-            with JOBS_LOCK:
-                if job_id in JOBS:
-                    JOBS[job_id]["stages"] = list(stage_outputs)
-                    JOBS[job_id]["current_stage"] = idx + 1
+        with JOBS_LOCK:
+            existing_stages = list(JOBS[job_id].get("stages", []))[:start_stage]
+            JOBS[job_id]["stages"] = existing_stages
+            JOBS[job_id]["status"] = "running"
+            JOBS[job_id]["error"] = None
+            JOBS[job_id]["build_error"] = None
+        _save_job_checkpoint(job_id)
 
-        crew = crew_mod.build_crew(llm=llm, task_callback=on_task_complete)
-        inputs = {meta["input_key"]: user_input}
-        result = crew.kickoff(inputs=inputs)
-        final_text = getattr(result, "raw", str(result))
+        prior_outputs = [s["output"] for s in existing_stages]
+
+        for idx in range(start_stage, len(task_names)):
+            raw_output, used_model = _run_stage_with_fallback(
+                crew_mod, idx, user_input, prior_outputs, api_key, model
+            )
+            prior_outputs.append(raw_output)
+            stage_entry = {
+                "stage_index": idx,
+                "task_name": task_names[idx],
+                "agent_role": agent_roles[idx],
+                "model_used": used_model,
+                "output": raw_output,
+            }
+            with JOBS_LOCK:
+                JOBS[job_id]["stages"].append(stage_entry)
+                JOBS[job_id]["current_stage"] = idx + 1
+                JOBS[job_id]["model_used"] = used_model
+            _save_job_checkpoint(job_id)
+
+        final_text = prior_outputs[-1]
         game_code = extract_python_code(final_text)
 
+        smoke_ok, smoke_err = smoke_test_game(game_code)
+        if not smoke_ok:
+            raise RuntimeError(f"Smoke test failed: {smoke_err}")
+
         with JOBS_LOCK:
-            if job_id in JOBS:
-                JOBS[job_id]["status"] = "building"
-                JOBS[job_id]["final_output"] = final_text
-                JOBS[job_id]["game_code"] = game_code
+            JOBS[job_id]["status"] = "building"
+            JOBS[job_id]["final_output"] = final_text
+            JOBS[job_id]["game_code"] = game_code
+        _save_job_checkpoint(job_id)
 
         ok, build_err = build_playable_game(job_id, game_code)
 
         with JOBS_LOCK:
-            if job_id in JOBS:
-                JOBS[job_id]["status"] = "completed"
-                JOBS[job_id]["build_status"] = "ready" if ok else "failed"
-                JOBS[job_id]["build_error"] = build_err
-                JOBS[job_id]["play_url"] = f"/play/{job_id}/" if ok else None
-                JOBS[job_id]["finished_at"] = time.time()
+            JOBS[job_id]["status"] = "completed"
+            JOBS[job_id]["build_status"] = "ready" if ok else "failed"
+            JOBS[job_id]["build_error"] = build_err
+            JOBS[job_id]["play_url"] = f"/play/{job_id}/" if ok else None
+            JOBS[job_id]["finished_at"] = time.time()
+        _save_job_checkpoint(job_id)
 
     except Exception as exc:
         with JOBS_LOCK:
-            if job_id in JOBS:
-                JOBS[job_id]["status"] = "failed"
-                JOBS[job_id]["error"] = str(exc)
-                JOBS[job_id]["finished_at"] = time.time()
+            JOBS[job_id]["status"] = "failed"
+            JOBS[job_id]["error"] = str(exc)
+            JOBS[job_id]["finished_at"] = time.time()
+        _save_job_checkpoint(job_id)
 
 
 @app.get("/api/health")
@@ -166,25 +294,83 @@ def get_crews():
 
 @app.post("/api/jobs")
 def start_job(payload: RunCrewRequest):
-    """Start a Game Development Crew job in the background."""
+    """Start a Game Development Crew job (or serve pre-cached preset with 0 LLM calls)."""
     try:
         crew_mod = get_crew_module(payload.crew_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    meta = crew_mod.CREW_META
+    preset = None if payload.force_recraft else match_preset(meta, payload.user_input)
+
+    # Fast path: pre-built preset games require 0 LLM calls!
+    if preset and preset["id"] in PRESET_GAMES:
+        cache_id = f"preset_{preset['id']}"
+        code = PRESET_GAMES[preset["id"]]
+        web_index = GAMES_DIR / cache_id / "build" / "web" / "index.html"
+        if not web_index.exists():
+            ok, err = build_playable_game(cache_id, code)
+            if not ok:
+                raise HTTPException(status_code=500, detail=f"Preset build failed: {err}")
+
+        job_id = str(uuid.uuid4())
+        now = time.time()
+        snapshot = {
+            "job_id": job_id,
+            "crew_id": payload.crew_id,
+            "crew_name": meta["name"],
+            "user_input": payload.user_input,
+            "status": "completed",
+            "cached": True,
+            "current_stage": 3,
+            "total_stages": 3,
+            "stages": [
+                {
+                    "stage_index": 0,
+                    "task_name": meta["tasks"][0],
+                    "agent_role": meta["agents"][0]["role"],
+                    "output": f"## {preset['title']} ({preset['mode']})\n\n{preset['summary']}\n\nLoaded from verified instant cache (0 LLM calls).",
+                },
+                {
+                    "stage_index": 1,
+                    "task_name": meta["tasks"][1],
+                    "agent_role": meta["agents"][1]["role"],
+                    "output": f"```python\n{code}\n```",
+                },
+                {
+                    "stage_index": 2,
+                    "task_name": meta["tasks"][2],
+                    "agent_role": meta["agents"][2]["role"],
+                    "output": "Pre-verified WebAssembly build (smoke-tested & ready to play).",
+                },
+            ],
+            "final_output": f"```python\n{code}\n```",
+            "game_code": code,
+            "build_status": "ready",
+            "build_error": None,
+            "play_url": f"/play/{cache_id}/",
+            "error": None,
+            "started_at": now,
+            "finished_at": now,
+        }
+        with JOBS_LOCK:
+            JOBS[job_id] = snapshot
+        return {"job_id": job_id, "status": "completed", "cached": True}
+
     try:
-        create_llm(api_key=payload.api_key, model=payload.model)
+        get_llm_candidates(api_key=payload.api_key, model=payload.model)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     job_id = str(uuid.uuid4())
-    meta = crew_mod.CREW_META
     with JOBS_LOCK:
         JOBS[job_id] = {
             "job_id": job_id,
             "crew_id": payload.crew_id,
             "crew_name": meta["name"],
+            "user_input": payload.user_input,
             "status": "running",
+            "cached": False,
             "current_stage": 0,
             "total_stages": len(meta["tasks"]),
             "stages": [],
@@ -197,33 +383,65 @@ def start_job(payload: RunCrewRequest):
             "started_at": time.time(),
             "finished_at": None,
         }
+    _save_job_checkpoint(job_id)
 
     thread = threading.Thread(
-        target=_run_crew_job,
-        args=(job_id, payload.crew_id, payload.user_input, payload.model, payload.api_key),
+        target=_execute_pipeline,
+        args=(job_id, payload.crew_id, payload.user_input, payload.model, payload.api_key, 0),
         daemon=True,
     )
     thread.start()
 
-    return {"job_id": job_id, "status": "running"}
+    return {"job_id": job_id, "status": "running", "cached": False}
+
+
+@app.post("/api/jobs/{job_id}/resume")
+def resume_job(job_id: str, payload: ResumeJobRequest | None = None):
+    """Resume a failed job from its last completed stage checkpoint."""
+    job = _load_job_state(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job checkpoint not found")
+
+    api_key = payload.api_key if payload else None
+    model = payload.model if payload else None
+    try:
+        get_llm_candidates(api_key=api_key, model=model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    completed_stages = len(job.get("stages", []))
+    total_stages = job.get("total_stages", 3)
+    start_stage = min(completed_stages, total_stages)
+
+    with JOBS_LOCK:
+        JOBS[job_id]["status"] = "running"
+        JOBS[job_id]["error"] = None
+        JOBS[job_id]["build_error"] = None
+
+    thread = threading.Thread(
+        target=_execute_pipeline,
+        args=(job_id, job["crew_id"], job["user_input"], model, api_key, start_stage),
+        daemon=True,
+    )
+    thread.start()
+
+    return {"job_id": job_id, "status": "running", "resumed_from_stage": start_stage}
 
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str):
     """Fetch current job state and stage outputs."""
-    with JOBS_LOCK:
-        job = JOBS.get(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
-        return dict(job)
+    job = _load_job_state(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
 
 
 @app.get("/api/jobs/{job_id}/stream")
 async def stream_job(job_id: str):
     """Stream live job updates via Server-Sent Events (SSE)."""
-    with JOBS_LOCK:
-        if job_id not in JOBS:
-            raise HTTPException(status_code=404, detail="Job not found")
+    if not _load_job_state(job_id):
+        raise HTTPException(status_code=404, detail="Job not found")
 
     async def event_generator():
         last_key = None

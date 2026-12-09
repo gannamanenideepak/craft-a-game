@@ -32,6 +32,7 @@ const els = {
   runBtnText: document.getElementById("run-btn-text"),
 
   backToCraftBtn: document.getElementById("back-to-craft-btn"),
+  recraftBtn: document.getElementById("recraft-btn"),
   runStatusBadge: document.getElementById("run-status-badge"),
   xpBar: document.getElementById("xp-bar"),
   xpStageText: document.getElementById("xp-stage-text"),
@@ -411,12 +412,19 @@ function renderBuildProgress() {
     els.runStatusBadge.classList.add("warn");
     els.runStatusBadge.textContent = "Packing WASM";
   } else if (status === "completed" && job.build_status === "ready") {
-    setXP(100, "Complete! Live WebAssembly game ready.");
+    const xpMsg = job.cached
+      ? "Instant Cached Build! (0 LLM calls used)"
+      : "Complete! Live WebAssembly game ready.";
+    setXP(100, xpMsg);
     els.runStatusBadge.classList.add("ok");
-    els.runStatusBadge.textContent = "Crafted";
+    els.runStatusBadge.textContent = job.cached ? "Instant" : "Crafted";
   } else {
     els.runStatusBadge.classList.add("err");
     els.runStatusBadge.textContent = "Failed";
+  }
+
+  if (els.recraftBtn) {
+    els.recraftBtn.classList.toggle("hidden", !(job.cached && status === "completed"));
   }
 
   // Error box
@@ -498,7 +506,44 @@ function closeEventSource() {
   }
 }
 
-async function runGameCrew(overridePrompt = null) {
+function startStreamingJob(jobId) {
+  const es = new EventSource(`/api/jobs/${jobId}/stream`);
+  state.eventSource = es;
+
+  es.onmessage = (event) => {
+    const snapshot = JSON.parse(event.data);
+    const prevStages = state.activeJob?.stages?.length || 0;
+    state.activeJob = snapshot;
+
+    if (snapshot.stages.length > prevStages) {
+      playClickSound();
+      state.activeTab = `stage-${snapshot.stages.length - 1}`;
+    }
+    if (snapshot.status === "completed") {
+      state.activeTab = "final";
+    }
+
+    renderBuildProgress();
+
+    if (snapshot.status === "completed" || snapshot.status === "failed") {
+      updateCraftButtonState();
+      closeEventSource();
+      if (snapshot.status === "completed" && snapshot.play_url) {
+        playAchievementSound();
+        els.achievementToast.classList.remove("hidden");
+      } else {
+        playErrorSound();
+      }
+    }
+  };
+
+  es.onerror = () => {
+    updateCraftButtonState();
+    closeEventSource();
+  };
+}
+
+async function runGameCrew(overridePrompt = null, forceRecraft = false) {
   if (!state.crew) return;
   const userInput = (overridePrompt ?? els.userInput.value).trim();
   if (!userInput) {
@@ -525,11 +570,23 @@ async function runGameCrew(overridePrompt = null) {
         user_input: userInput,
         model: getSelectedModel() || null,
         api_key: els.apiKeyInput.value.trim() || null,
+        force_recraft: forceRecraft,
       }),
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Failed to start crafting.");
+
+    if (data.status === "completed" && data.cached) {
+      const jobRes = await fetch(`/api/jobs/${data.job_id}`);
+      state.activeJob = await jobRes.json();
+      state.activeTab = "final";
+      updateCraftButtonState();
+      renderBuildProgress();
+      playAchievementSound();
+      els.achievementToast.classList.remove("hidden");
+      return;
+    }
 
     state.activeJob = {
       job_id: data.job_id,
@@ -542,43 +599,46 @@ async function runGameCrew(overridePrompt = null) {
     state.activeTab = "stage-0";
     updateCraftButtonState();
     renderBuildProgress();
-
-    const es = new EventSource(`/api/jobs/${data.job_id}/stream`);
-    state.eventSource = es;
-
-    es.onmessage = (event) => {
-      const snapshot = JSON.parse(event.data);
-      const prevStages = state.activeJob?.stages?.length || 0;
-      state.activeJob = snapshot;
-
-      if (snapshot.stages.length > prevStages) {
-        playClickSound();
-        state.activeTab = `stage-${snapshot.stages.length - 1}`;
-      }
-      if (snapshot.status === "completed") {
-        state.activeTab = "final";
-      }
-
-      renderBuildProgress();
-
-      if (snapshot.status === "completed" || snapshot.status === "failed") {
-        updateCraftButtonState();
-        closeEventSource();
-        if (snapshot.status === "completed" && snapshot.play_url) {
-          playAchievementSound();
-          els.achievementToast.classList.remove("hidden");
-        } else {
-          playErrorSound();
-        }
-      }
-    };
-
-    es.onerror = () => {
-      updateCraftButtonState();
-      closeEventSource();
-    };
+    startStreamingJob(data.job_id);
   } catch (err) {
     state.activeJob = { status: "failed", stages: [], error: err.message };
+    updateCraftButtonState();
+    renderBuildProgress();
+    playErrorSound();
+  }
+}
+
+async function resumeFailedJob() {
+  const jobId = state.activeJob?.job_id;
+  if (!jobId) {
+    if (state.lastInput) runGameCrew(state.lastInput, true);
+    return;
+  }
+
+  els.achievementToast.classList.add("hidden");
+  closeEventSource();
+  playCraftStartSound();
+
+  try {
+    const res = await fetch(`/api/jobs/${jobId}/resume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: getSelectedModel() || null,
+        api_key: els.apiKeyInput.value.trim() || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to resume job.");
+
+    state.activeJob.status = "running";
+    state.activeJob.error = null;
+    updateCraftButtonState();
+    renderBuildProgress();
+    startStreamingJob(jobId);
+  } catch (err) {
+    state.activeJob.status = "failed";
+    state.activeJob.error = err.message;
     updateCraftButtonState();
     renderBuildProgress();
     playErrorSound();
@@ -693,9 +753,13 @@ els.backToCraftBtn.addEventListener("click", () => {
   els.craftingView.classList.remove("hidden");
 });
 
-els.retryBtn.addEventListener("click", () => {
-  if (state.lastInput) runGameCrew(state.lastInput);
-});
+els.retryBtn.addEventListener("click", resumeFailedJob);
+
+if (els.recraftBtn) {
+  els.recraftBtn.addEventListener("click", () => {
+    if (state.lastInput) runGameCrew(state.lastInput, true);
+  });
+}
 
 els.achievementPlayBtn.addEventListener("click", () => {
   playClickSound();
