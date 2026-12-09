@@ -309,7 +309,7 @@ def get_crews():
 
 @app.get("/api/stats")
 def api_get_stats():
-    """Return visits, crafted count, and recent player-crafted games (without full code)."""
+    """Return visits, requests count, and recent player-crafted games (without full code)."""
     stats = get_stats()
     lightweight_crafts = [
         {
@@ -317,13 +317,14 @@ def api_get_stats():
             "title": c.get("title"),
             "prompt": c.get("prompt"),
             "play_url": c.get("play_url"),
+            "time_label": c.get("time_label"),
             "created_at": c.get("created_at"),
         }
         for c in stats.get("community_crafts", [])
     ]
     return {
         "visits": stats["visits"],
-        "crafted": stats["crafted"],
+        "requests": stats["requests"],
         "community_crafts": lightweight_crafts,
     }
 

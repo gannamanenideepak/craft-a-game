@@ -59,6 +59,14 @@ body {
   background: var(--sky);
   color: #f8fafc;
   image-rendering: pixelated;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='2' height='2' fill='%23bae6fd'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%2338bdf8'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%2338bdf8'/%3E%3Crect x='4' y='4' width='2' height='2' fill='%230284c7'/%3E%3Crect x='5' y='5' width='2' height='2' fill='%230284c7'/%3E%3Crect x='6' y='6' width='2' height='2' fill='%230284c7'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230284c7'/%3E%3Crect x='8' y='6' width='2' height='1' fill='%23facc15'/%3E%3Crect x='6' y='8' width='1' height='2' fill='%23facc15'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23facc15'/%3E%3Crect x='9' y='9' width='2' height='2' fill='%2378350f'/%3E%3Crect x='11' y='11' width='2' height='2' fill='%2378350f'/%3E%3C/svg%3E") 2 2, auto;
+}
+
+button,
+a,
+select,
+.hotbar-slot {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='2' height='2' fill='%23fef08a'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23facc15'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%23facc15'/%3E%3Crect x='4' y='4' width='2' height='2' fill='%23eab308'/%3E%3Crect x='5' y='5' width='2' height='2' fill='%23eab308'/%3E%3Crect x='6' y='6' width='2' height='2' fill='%23eab308'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23eab308'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23f97316'/%3E%3Crect x='10' y='10' width='2' height='2' fill='%2378350f'/%3E%3C/svg%3E") 2 2, pointer !important;
 }
 
 /* ==========================================================================
@@ -160,18 +168,39 @@ body {
   animation-delay: -36s;
 }
 
-/* Original Blocky Pixel Birds */
+/* Original Blocky Pixel Birds (Clickable Sky Layer) */
+.sky-birds-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 190px;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+}
+
 .pixel-bird {
   position: absolute;
   left: -60px;
-  width: 18px;
-  height: 6px;
-  background: #1e293b;
+  width: 44px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
   animation: fly-across 38s linear infinite;
 }
 
-.pixel-bird::before,
-.pixel-bird::after {
+.bird-body {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 6px;
+  background: #1e293b;
+}
+
+.bird-body::before,
+.bird-body::after {
   content: "";
   position: absolute;
   width: 8px;
@@ -181,12 +210,28 @@ body {
   animation: wing-flap 0.55s steps(2, end) infinite;
 }
 
-.pixel-bird::before {
+.bird-body::before {
   left: -4px;
 }
 
-.pixel-bird::after {
+.bird-body::after {
   right: -4px;
+}
+
+.pixel-bird.bird-falling {
+  animation: none !important;
+  transition: top 0.72s cubic-bezier(0.45, 0, 0.9, 0.6);
+}
+
+.pixel-bird.bird-falling .bird-body {
+  background: #dc2626;
+  transform: rotate(180deg);
+}
+
+.pixel-bird.bird-falling .bird-body::before,
+.pixel-bird.bird-falling .bird-body::after {
+  animation: none !important;
+  background: #991b1b;
 }
 
 .bird-1 {
@@ -380,6 +425,8 @@ body {
   left: 0;
   right: 0;
   height: 60px;
+  z-index: 3;
+  pointer-events: none;
 }
 
 /* Pixel Flowers */
@@ -576,12 +623,97 @@ body[data-world="night"] .pixel-sun {
   box-shadow: 0 0 0 4px #94a3b8;
 }
 
+body[data-world="night"] .sky-birds-layer,
 body[data-world="night"] .pixel-bird {
   display: none;
 }
 
 body[data-world="night"] .campfire-flame {
   box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.25);
+}
+
+/* ==========================================================================
+   GROUND MOBS / CREATURES (HERO WITH SWORD, SKELETON, SHEEP, CHICKEN)
+   ========================================================================== */
+
+.ground-mobs-layer {
+  position: fixed;
+  bottom: 64px;
+  left: 0;
+  right: 0;
+  height: 70px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ground-mob {
+  position: absolute;
+  bottom: 0;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 8px 10px 0;
+  display: grid;
+  place-items: end center;
+  pointer-events: auto;
+}
+
+.ground-mob.mob-hit svg {
+  filter: brightness(2.2) drop-shadow(0 -4px 0 #ef4444);
+  transform: translateY(-12px);
+  transition: transform 0.12s steps(2, end);
+}
+
+.ground-mob svg {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.mob-hero {
+  left: 3%;
+  animation: patrol-hero 14s linear infinite alternate;
+}
+
+.mob-sheep {
+  left: 15%;
+  animation: patrol-sheep 18s linear infinite alternate;
+}
+
+.mob-chicken {
+  right: 16%;
+  animation: patrol-chicken 12s linear infinite alternate;
+}
+
+.mob-skeleton {
+  right: 3%;
+  animation: patrol-skel 16s linear infinite alternate;
+}
+
+@keyframes patrol-hero {
+  0% { transform: translateX(0) translateY(0); }
+  25% { transform: translateX(28px) translateY(-2px); }
+  50% { transform: translateX(56px) translateY(0); }
+  75% { transform: translateX(84px) translateY(-2px); }
+  100% { transform: translateX(110px) translateY(0); }
+}
+
+@keyframes patrol-skel {
+  0% { transform: translateX(0) translateY(0); }
+  25% { transform: translateX(-28px) translateY(-2px); }
+  50% { transform: translateX(-56px) translateY(0); }
+  75% { transform: translateX(-84px) translateY(-2px); }
+  100% { transform: translateX(-110px) translateY(0); }
+}
+
+@keyframes patrol-sheep {
+  0% { transform: translateX(0) translateY(0); }
+  50% { transform: translateX(40px) translateY(-2px); }
+  100% { transform: translateX(80px) translateY(0); }
+}
+
+@keyframes patrol-chicken {
+  0% { transform: translateX(0) translateY(0); }
+  50% { transform: translateX(-36px) translateY(-3px); }
+  100% { transform: translateX(-72px) translateY(0); }
 }
 
 /* ==========================================================================
@@ -599,6 +731,14 @@ body[data-world="night"] .campfire-flame {
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 10px;
+  pointer-events: none;
+}
+
+.hud-bar,
+.settings-stone,
+.center-stage,
+.hotbar-dock {
+  pointer-events: auto;
 }
 
 .hud-bar,
@@ -874,13 +1014,41 @@ body[data-world="night"] .campfire-flame {
 .community-list {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 6px;
   background: #231e1a;
   border: 2px solid #0e0c0a;
+}
+
+.community-list::-webkit-scrollbar {
+  width: 12px;
+  display: block;
+}
+
+.community-list::-webkit-scrollbar-track {
+  background: #141210;
+  border-left: 2px solid #0e0c0a;
+}
+
+.community-list::-webkit-scrollbar-thumb {
+  background: #9ca3af;
+  border-top: 2px solid #e5e7eb;
+  border-left: 2px solid #e5e7eb;
+  border-right: 2px solid #4b5563;
+  border-bottom: 2px solid #4b5563;
+}
+
+.community-scroll-hint {
+  font-family: var(--font-display);
+  font-size: 7.5px;
+  text-align: center;
+  color: #fde68a;
+  background: #3d2814;
+  border: 2px solid #24160a;
+  padding: 4px 6px;
 }
 
 .community-empty {
@@ -907,6 +1075,11 @@ body[data-world="night"] .campfire-flame {
   color: #fef3c7;
   line-height: 1.35;
   word-break: break-word;
+}
+
+.community-time {
+  font-size: 11px;
+  color: #a8a29e;
 }
 
 .community-actions {
@@ -960,13 +1133,13 @@ body[data-world="night"] .campfire-flame {
 /* Open Book / Parchment Prompt Box */
 .book-frame {
   display: flex;
+  flex: 1;
   background: var(--book-bg);
   border-top: 3px solid #967e56;
   border-left: 3px solid #967e56;
   border-right: 3px solid #fff8e6;
   border-bottom: 3px solid #fff8e6;
-  min-height: 150px;
-  max-height: 230px;
+  min-height: 210px;
 }
 
 .book-spine {
@@ -1650,7 +1823,8 @@ body[data-world="night"] .campfire-flame {
   }
   .pixel-tree,
   .pixel-signpost,
-  .pixel-fence {
+  .pixel-fence,
+  .ground-mob {
     display: none;
   }
   .play-modal {
@@ -1671,9 +1845,10 @@ body[data-world="night"] .campfire-flame {
 @media (prefers-reduced-motion: reduce) {
   .cloud,
   .pixel-bird,
-  .pixel-bird::before,
-  .pixel-bird::after,
+  .bird-body::before,
+  .bird-body::after,
   .campfire-flame,
+  .ground-mob,
   .worker-station.active .worker-avatar {
     animation: none !important;
   }

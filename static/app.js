@@ -11,9 +11,8 @@ const state = {
 };
 
 const els = {
-  keyStatusPill: document.getElementById("key-status-pill"),
   statVisits: document.getElementById("stat-visits"),
-  statCrafted: document.getElementById("stat-crafted"),
+  statRequests: document.getElementById("stat-requests"),
   communityList: document.getElementById("community-list"),
   worldTimeBtn: document.getElementById("world-time-btn"),
   muteBtn: document.getElementById("mute-btn"),
@@ -227,6 +226,23 @@ function playErrorSound() {
   playTone(220, 0.14, "sawtooth", 0.035);
 }
 
+function playMobHitSound(isFriendly = false) {
+  if (isFriendly) {
+    playTone(680, 0.05, "triangle", 0.04);
+    setTimeout(() => playTone(820, 0.06, "triangle", 0.035), 55);
+  } else {
+    playTone(280, 0.04, "sawtooth", 0.045);
+    setTimeout(() => playTone(160, 0.08, "square", 0.04), 40);
+  }
+}
+
+function playBirdFallSound() {
+  playTone(760, 0.06, "square", 0.035);
+  setTimeout(() => playTone(520, 0.07, "square", 0.035), 70);
+  setTimeout(() => playTone(320, 0.09, "square", 0.035), 140);
+  setTimeout(() => playTone(140, 0.08, "sawtooth", 0.04), 520);
+}
+
 /* ==========================================================================
    HELPERS & UI RENDERING
    ========================================================================== */
@@ -240,6 +256,18 @@ function getSelectedModel() {
 
 function formatCount(n) {
   return Number(n || 0).toLocaleString();
+}
+
+function formatRelativeTime(item) {
+  if (item.time_label) return item.time_label;
+  if (!item.created_at) return "Recently";
+  const mins = Math.max(0, Math.floor((Date.now() / 1000 - item.created_at) / 60));
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
 function renderCommunityCrafts(crafts) {
@@ -257,6 +285,10 @@ function renderCommunityCrafts(crafts) {
     const title = document.createElement("div");
     title.className = "community-title";
     title.textContent = item.title || "Custom Game";
+
+    const timeEl = document.createElement("div");
+    timeEl.className = "community-time";
+    timeEl.textContent = formatRelativeTime(item);
 
     const actions = document.createElement("div");
     actions.className = "community-actions";
@@ -295,6 +327,7 @@ function renderCommunityCrafts(crafts) {
     }
 
     card.appendChild(title);
+    card.appendChild(timeEl);
     card.appendChild(actions);
     els.communityList.appendChild(card);
   });
@@ -310,7 +343,7 @@ async function refreshStats(recordVisit = false) {
     if (!res.ok) return;
     const stats = await res.json();
     if (els.statVisits) els.statVisits.textContent = formatCount(stats.visits);
-    if (els.statCrafted) els.statCrafted.textContent = formatCount(stats.crafted);
+    if (els.statRequests) els.statRequests.textContent = formatCount(stats.requests);
     renderCommunityCrafts(stats.community_crafts || []);
   } catch {
     // Non-critical telemetry
@@ -743,12 +776,7 @@ async function init() {
     const health = await healthRes.json();
     const crewsData = await crewsRes.json();
 
-    if (health.has_server_api_key) {
-      els.keyStatusPill.textContent = "API Key Ready";
-      els.keyStatusPill.className = "stone-badge ok";
-    } else {
-      els.keyStatusPill.textContent = "API Key Needed";
-      els.keyStatusPill.className = "stone-badge warn";
+    if (!health.has_server_api_key) {
       els.settingsPanel.classList.remove("hidden");
     }
 
@@ -892,3 +920,37 @@ els.downloadBtn.addEventListener("click", () => {
 });
 
 init();
+
+document.querySelectorAll(".ground-mob").forEach((mob) => {
+  mob.addEventListener("click", () => {
+    const isFriendly = mob.classList.contains("mob-sheep") || mob.classList.contains("mob-chicken");
+    playMobHitSound(isFriendly);
+    mob.classList.remove("mob-hit");
+    void mob.offsetWidth;
+    mob.classList.add("mob-hit");
+    setTimeout(() => mob.classList.remove("mob-hit"), 240);
+  });
+});
+
+document.querySelectorAll(".pixel-bird").forEach((bird) => {
+  bird.addEventListener("click", () => {
+    if (bird.classList.contains("bird-falling")) return;
+    playBirdFallSound();
+
+    const rect = bird.getBoundingClientRect();
+    bird.style.left = `${rect.left}px`;
+    bird.style.top = `${rect.top}px`;
+    bird.classList.add("bird-falling");
+
+    requestAnimationFrame(() => {
+      bird.style.top = `${window.innerHeight - 94}px`;
+    });
+
+    // Respawn back into the sky after resting briefly on the grass
+    setTimeout(() => {
+      bird.classList.remove("bird-falling");
+      bird.style.left = "";
+      bird.style.top = "";
+    }, 2200);
+  });
+});

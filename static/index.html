@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=12" />
 </head>
 <body class="mc-world">
   <!-- Layered Pixel Landscape Background -->
@@ -19,9 +19,6 @@
     <div class="cloud cloud-3"></div>
     <div class="cloud cloud-4"></div>
     <div class="cloud cloud-5"></div>
-    <div class="pixel-bird bird-1"></div>
-    <div class="pixel-bird bird-2"></div>
-    <div class="pixel-bird bird-3"></div>
     <div class="hills-back"></div>
     <div class="hills-front"></div>
     <div class="pixel-tree tree-left"></div>
@@ -60,12 +57,72 @@
     </div>
   </div>
 
+  <!-- Clickable Flying Sky Birds Layer -->
+  <div class="sky-birds-layer" aria-hidden="true">
+    <div class="pixel-bird bird-1" title="Click bird!"><span class="bird-body"></span></div>
+    <div class="pixel-bird bird-2" title="Click bird!"><span class="bird-body"></span></div>
+    <div class="pixel-bird bird-3" title="Click bird!"><span class="bird-body"></span></div>
+  </div>
+
+  <!-- Interactive Ground Mobs Layer (left & right of hotbar, clickable) -->
+  <div class="ground-mobs-layer" aria-hidden="true">
+    <div class="ground-mob mob-hero" title="Click Hero!">
+      <svg viewBox="0 0 20 20" width="42" height="42" shape-rendering="crispEdges">
+        <rect x="6" y="1" width="6" height="2" fill="#451a03"/>
+        <rect x="6" y="3" width="6" height="4" fill="#fed7aa"/>
+        <rect x="7" y="4" width="1" height="1" fill="#1c1917"/>
+        <rect x="10" y="4" width="1" height="1" fill="#1c1917"/>
+        <rect x="5" y="7" width="8" height="6" fill="#0284c7"/>
+        <rect x="6" y="13" width="2" height="5" fill="#1e3a8a"/>
+        <rect x="10" y="13" width="2" height="5" fill="#1e3a8a"/>
+        <rect x="13" y="8" width="2" height="3" fill="#fed7aa"/>
+        <rect x="15" y="3" width="2" height="6" fill="#38bdf8"/>
+        <rect x="14" y="9" width="4" height="1" fill="#facc15"/>
+        <rect x="15" y="10" width="2" height="2" fill="#78350f"/>
+      </svg>
+    </div>
+
+    <div class="ground-mob mob-sheep" title="Click Sheep!">
+      <svg viewBox="0 0 18 14" width="38" height="30" shape-rendering="crispEdges">
+        <rect x="2" y="2" width="10" height="7" fill="#f5f5f4"/>
+        <rect x="11" y="3" width="5" height="5" fill="#fde68a"/>
+        <rect x="14" y="4" width="1" height="1" fill="#1c1917"/>
+        <rect x="3" y="9" width="2" height="4" fill="#d6d3d1"/>
+        <rect x="9" y="9" width="2" height="4" fill="#d6d3d1"/>
+      </svg>
+    </div>
+
+    <div class="ground-mob mob-chicken" title="Click Chicken!">
+      <svg viewBox="0 0 12 12" width="30" height="30" shape-rendering="crispEdges">
+        <rect x="2" y="5" width="6" height="4" fill="#ffffff"/>
+        <rect x="6" y="2" width="3" height="4" fill="#ffffff"/>
+        <rect x="8" y="3" width="1" height="1" fill="#1c1917"/>
+        <rect x="9" y="4" width="2" height="1" fill="#f97316"/>
+        <rect x="7" y="5" width="1" height="1" fill="#ef4444"/>
+        <rect x="4" y="9" width="1" height="2" fill="#facc15"/>
+        <rect x="6" y="9" width="1" height="2" fill="#facc15"/>
+      </svg>
+    </div>
+
+    <div class="ground-mob mob-skeleton" title="Click Skeleton!">
+      <svg viewBox="0 0 16 20" width="36" height="42" shape-rendering="crispEdges">
+        <rect x="5" y="2" width="6" height="5" fill="#e7e5e4"/>
+        <rect x="6" y="4" width="1" height="1" fill="#1c1917"/>
+        <rect x="9" y="4" width="1" height="1" fill="#1c1917"/>
+        <rect x="7" y="7" width="2" height="6" fill="#d6d3d1"/>
+        <rect x="5" y="8" width="6" height="1" fill="#a8a29e"/>
+        <rect x="5" y="10" width="6" height="1" fill="#a8a29e"/>
+        <rect x="5" y="13" width="2" height="5" fill="#d6d3d1"/>
+        <rect x="9" y="13" width="2" height="5" fill="#d6d3d1"/>
+      </svg>
+    </div>
+  </div>
+
   <!-- Fixed 100vh App Viewport -->
   <div class="screen-shell">
     <!-- Top HUD Bar -->
     <header class="hud-bar">
       <div class="hud-left">
-        <span id="key-status-pill" class="stone-badge">Checking Key...</span>
         <div class="stat-badge stat-emerald" title="Total website visits">
           <svg class="stat-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
             <rect x="5" y="2" width="6" height="2" fill="#86efac"/>
@@ -76,14 +133,14 @@
           <span id="stat-visits">1,842</span>
           <span class="stat-label">Visits</span>
         </div>
-        <div class="stat-badge stat-anvil" title="Total games crafted">
+        <div class="stat-badge stat-anvil" title="Total game requests">
           <svg class="stat-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
             <rect x="2" y="3" width="12" height="3" fill="#d4d4d8"/>
             <rect x="5" y="6" width="6" height="4" fill="#71717a"/>
             <rect x="3" y="10" width="10" height="3" fill="#52525b"/>
           </svg>
-          <span id="stat-crafted">640</span>
-          <span class="stat-label">Crafted</span>
+          <span id="stat-requests">1,042</span>
+          <span class="stat-label">Requests</span>
         </div>
       </div>
 
@@ -252,6 +309,7 @@
           <div id="community-list" class="community-list">
             <p class="community-empty">No custom crafts yet — type a new idea and be the first!</p>
           </div>
+          <div class="community-scroll-hint">▼ Scroll for more games</div>
         </aside>
       </div>
     </main>
@@ -305,6 +363,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>
