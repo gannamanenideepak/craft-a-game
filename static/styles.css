@@ -623,6 +623,37 @@ body[data-world="night"] .campfire-flame {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background: #272523;
+  border-top: 2px solid #57534e;
+  border-left: 2px solid #57534e;
+  border-right: 2px solid #0c0a09;
+  border-bottom: 2px solid #0c0a09;
+  font-family: var(--font-display);
+  font-size: 9px;
+  color: #f8fafc;
+}
+
+.stat-emerald {
+  color: #86efac;
+}
+
+.stat-anvil {
+  color: #fde68a;
+}
+
+.stat-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
 }
 
 .hud-right {
@@ -791,8 +822,96 @@ body[data-world="night"] .campfire-flame {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
   min-height: 0;
+}
+
+.stage-row {
+  width: 100%;
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 12px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.stage-primary {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.notice-board {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 360px;
+  padding: 10px;
+  gap: 8px;
+  background-color: var(--plank);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 22px,
+      var(--plank-line) 22px 24px
+    );
+  border-top: 4px solid var(--plank-light);
+  border-left: 4px solid var(--plank-light);
+  border-right: 4px solid var(--plank-dark);
+  border-bottom: 4px solid var(--plank-dark);
+}
+
+.notice-tag {
+  font-family: var(--font-display);
+  font-size: 7.5px;
+  color: #86efac;
+  background: #1a2e14;
+  border: 1px solid #2f7a12;
+  padding: 2px 5px;
+}
+
+.community-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: #231e1a;
+  border: 2px solid #0e0c0a;
+}
+
+.community-empty {
+  font-size: 13px;
+  color: #a8a29e;
+  padding: 8px 4px;
+}
+
+.community-card {
+  background: #332c27;
+  border-top: 2px solid #575049;
+  border-left: 2px solid #575049;
+  border-right: 2px solid #14110f;
+  border-bottom: 2px solid #14110f;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.community-title {
+  font-family: var(--font-display);
+  font-size: 8.5px;
+  color: #fef3c7;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.community-actions {
+  display: flex;
+  gap: 6px;
 }
 
 .crafting-table,
@@ -1372,6 +1491,12 @@ body[data-world="night"] .campfire-flame {
     padding: 10px 12px 24px;
     gap: 12px;
   }
+  .stage-row {
+    grid-template-columns: 1fr;
+  }
+  .notice-board {
+    max-height: 240px;
+  }
   .build-table {
     max-height: none;
   }
@@ -1414,6 +1539,14 @@ body[data-world="night"] .campfire-flame {
   .stone-badge {
     font-size: 7.5px;
     padding: 4px 6px;
+  }
+  .stat-badge {
+    font-size: 7.5px;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .stat-label {
+    display: none;
   }
   .settings-stone {
     left: 8px;

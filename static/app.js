@@ -12,6 +12,9 @@ const state = {
 
 const els = {
   keyStatusPill: document.getElementById("key-status-pill"),
+  statVisits: document.getElementById("stat-visits"),
+  statCrafted: document.getElementById("stat-crafted"),
+  communityList: document.getElementById("community-list"),
   worldTimeBtn: document.getElementById("world-time-btn"),
   muteBtn: document.getElementById("mute-btn"),
   settingsToggleBtn: document.getElementById("settings-toggle-btn"),
@@ -233,6 +236,85 @@ function getSelectedModel() {
     return els.customModelInput.value.trim();
   }
   return els.modelSelect.value;
+}
+
+function formatCount(n) {
+  return Number(n || 0).toLocaleString();
+}
+
+function renderCommunityCrafts(crafts) {
+  if (!els.communityList) return;
+  if (!crafts || crafts.length === 0) {
+    els.communityList.innerHTML = `<p class="community-empty">No custom crafts yet — type a new idea and be the first!</p>`;
+    return;
+  }
+
+  els.communityList.innerHTML = "";
+  crafts.forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "community-card";
+
+    const title = document.createElement("div");
+    title.className = "community-title";
+    title.textContent = item.title || "Custom Game";
+
+    const actions = document.createElement("div");
+    actions.className = "community-actions";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "stone-btn stone-btn-sm";
+    loadBtn.textContent = "Load";
+    loadBtn.addEventListener("click", () => {
+      playClickSound();
+      state.selectedPresetId = null;
+      els.userInput.value = item.prompt || "";
+      updateCraftButtonState();
+      renderHotbar();
+      els.buildView.classList.add("hidden");
+      els.craftingView.classList.remove("hidden");
+      els.userInput.focus();
+    });
+    actions.appendChild(loadBtn);
+
+    if (item.play_url) {
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "craft-btn craft-btn-sm";
+      playBtn.textContent = "Play";
+      playBtn.addEventListener("click", () => {
+        playClickSound();
+        const fullUrl = new URL(item.play_url, window.location.origin).href;
+        els.liveLinkAnchor.href = fullUrl;
+        els.liveLinkAnchor.textContent = fullUrl;
+        els.openGameBtn.href = fullUrl;
+        els.gameIframe.src = item.play_url;
+        els.playModal.classList.remove("hidden");
+      });
+      actions.appendChild(playBtn);
+    }
+
+    card.appendChild(title);
+    card.appendChild(actions);
+    els.communityList.appendChild(card);
+  });
+}
+
+async function refreshStats(recordVisit = false) {
+  try {
+    if (recordVisit && !sessionStorage.getItem("playforge_visited")) {
+      await fetch("/api/visit", { method: "POST" });
+      sessionStorage.setItem("playforge_visited", "1");
+    }
+    const res = await fetch("/api/stats");
+    if (!res.ok) return;
+    const stats = await res.json();
+    if (els.statVisits) els.statVisits.textContent = formatCount(stats.visits);
+    if (els.statCrafted) els.statCrafted.textContent = formatCount(stats.crafted);
+    renderCommunityCrafts(stats.community_crafts || []);
+  } catch {
+    // Non-critical telemetry
+  }
 }
 
 function updateMuteUI() {
@@ -531,6 +613,7 @@ function startStreamingJob(jobId) {
       if (snapshot.status === "completed" && snapshot.play_url) {
         playAchievementSound();
         els.achievementToast.classList.remove("hidden");
+        refreshStats(false);
       } else {
         playErrorSound();
       }
@@ -585,6 +668,7 @@ async function runGameCrew(overridePrompt = null, forceRecraft = false) {
       renderBuildProgress();
       playAchievementSound();
       els.achievementToast.classList.remove("hidden");
+      refreshStats(false);
       return;
     }
 
@@ -670,6 +754,7 @@ async function init() {
 
     state.crew = (crewsData.crews || [])[0] || null;
     renderHotbar();
+    refreshStats(true);
   } catch (err) {
     showCraftingError("Failed to connect to backend: " + err.message);
   }

@@ -29,6 +29,12 @@ from app.config import (
 )
 from app.crews.registry import get_crew_module, list_crews
 from app.preset_games import PRESET_GAMES
+from app.store import (
+    find_community_game,
+    get_stats,
+    increment_visits,
+    record_crafted_game,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -268,6 +274,15 @@ def _execute_pipeline(
             JOBS[job_id]["finished_at"] = time.time()
         _save_job_checkpoint(job_id)
 
+        if ok:
+            record_crafted_game(
+                job_id=job_id,
+                prompt=user_input,
+                play_url=f"/play/{job_id}/",
+                game_code=game_code,
+                is_custom=True,
+            )
+
     except Exception as exc:
         with JOBS_LOCK:
             JOBS[job_id]["status"] = "failed"
@@ -290,6 +305,33 @@ def health_check():
 def get_crews():
     """Return metadata for registered crews."""
     return {"crews": list_crews()}
+
+
+@app.get("/api/stats")
+def api_get_stats():
+    """Return visits, crafted count, and recent player-crafted games (without full code)."""
+    stats = get_stats()
+    lightweight_crafts = [
+        {
+            "job_id": c.get("job_id"),
+            "title": c.get("title"),
+            "prompt": c.get("prompt"),
+            "play_url": c.get("play_url"),
+            "created_at": c.get("created_at"),
+        }
+        for c in stats.get("community_crafts", [])
+    ]
+    return {
+        "visits": stats["visits"],
+        "crafted": stats["crafted"],
+        "community_crafts": lightweight_crafts,
+    }
+
+
+@app.post("/api/visit")
+def api_record_visit():
+    """Increment and return visit & crafted counts."""
+    return increment_visits()
 
 
 @app.post("/api/jobs")
@@ -355,6 +397,7 @@ def start_job(payload: RunCrewRequest):
         }
         with JOBS_LOCK:
             JOBS[job_id] = snapshot
+        record_crafted_game(is_custom=False)
         return {"job_id": job_id, "status": "completed", "cached": True}
 
     try:
@@ -476,10 +519,17 @@ def redirect_play_root(job_id: str):
 
 @app.get("/play/{job_id}/{file_path:path}")
 def serve_playable_game(job_id: str, file_path: str = ""):
-    """Serve the built pygbag WebAssembly game files for a job."""
+    """Serve the built pygbag WebAssembly game files for a job (auto-rebuilding community games if needed)."""
     web_dir = (GAMES_DIR / job_id / "build" / "web").resolve()
     if not web_dir.exists():
-        raise HTTPException(status_code=404, detail="Playable game build not found")
+        # If Render ephemeral disk reset, rebuild from saved community game code
+        saved = find_community_game(job_id)
+        if saved and saved.get("game_code"):
+            ok, _ = build_playable_game(job_id, saved["game_code"])
+            if not ok:
+                raise HTTPException(status_code=500, detail="Failed to rebuild saved game")
+        else:
+            raise HTTPException(status_code=404, detail="Playable game build not found")
 
     rel = file_path.strip("/") or "index.html"
     target = (web_dir / rel).resolve()
