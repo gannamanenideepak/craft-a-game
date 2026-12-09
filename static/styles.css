@@ -1349,10 +1349,11 @@ body[data-world="night"] .campfire-flame {
   .screen-shell {
     height: auto;
     min-height: 100vh;
+    padding: 10px 12px 24px;
+    gap: 12px;
   }
-  .hud-bar {
-    grid-template-columns: 1fr;
-    justify-items: center;
+  .build-table {
+    max-height: none;
   }
   .workers-grid {
     grid-template-columns: 1fr;
@@ -1360,6 +1361,108 @@ body[data-world="night"] .campfire-flame {
   .hotbar {
     flex-wrap: wrap;
     justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .hud-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hud-left,
+  .hud-right {
+    gap: 6px;
+  }
+  .stone-btn {
+    font-size: 9px;
+    padding: 8px 10px;
+  }
+  .stone-badge {
+    font-size: 8px;
+    padding: 5px 8px;
+  }
+  .settings-stone {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    top: 54px;
+  }
+  .block-title {
+    font-size: 22px;
+    text-shadow:
+      2px 0 0 #262626,
+      -2px 0 0 #262626,
+      0 2px 0 #262626,
+      0 -2px 0 #262626,
+      0 5px 0 #141414,
+      2px 5px 0 #141414,
+      -2px 5px 0 #141414;
+  }
+  .block-subtitle {
+    font-size: 12px;
+    padding: 2px 8px;
+  }
+  .crafting-table,
+  .build-table {
+    padding: 10px;
+  }
+  .plank-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .plank-label {
+    font-size: 9px;
+  }
+  .plank-hint {
+    font-size: 11.5px;
+  }
+  .book-frame {
+    min-height: 124px;
+    max-height: 180px;
+  }
+  .book-textarea {
+    min-height: 120px;
+    font-size: 15px;
+    line-height: 24px;
+    padding: 10px 12px;
+  }
+  .craft-btn {
+    font-size: 10.5px;
+    padding: 11px 14px;
+  }
+  .hotbar-label {
+    font-size: 9px;
+    text-align: center;
+  }
+  .hotbar-slot {
+    width: 52px;
+    height: 52px;
+  }
+  .slot-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .mc-tooltip {
+    max-width: calc(100vw - 24px);
+    bottom: calc(100% + 8px);
+  }
+  .pixel-tree,
+  .pixel-signpost,
+  .pixel-fence {
+    display: none;
+  }
+  .play-modal {
+    padding: 8px;
+  }
+  .play-modal-box {
+    padding: 8px;
+  }
+  .live-url-chip {
+    max-width: 100%;
+    width: 100%;
+  }
+  .game-iframe {
+    height: min(60vh, 420px);
   }
 }
 

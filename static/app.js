@@ -413,12 +413,22 @@ function renderBuildProgress() {
   }
 
   // Error box
-  const failMsg =
+  const rawFailMsg =
     status === "failed"
       ? job.error || "Crew execution failed."
       : status === "completed" && job.build_status === "failed"
       ? `Pygbag build failed: ${job.build_error || "Unknown error"}`
       : null;
+
+  let failMsg = rawFailMsg;
+  if (rawFailMsg) {
+    const lower = rawFailMsg.toLowerCase();
+    if (lower.includes("resource_exhausted") || lower.includes("resource exhausted") || lower.includes("429") || lower.includes("quota")) {
+      failMsg = "Free daily Gemini quota reached! Open Settings (top-right) and paste your own free Gemini API key to keep crafting.";
+      els.settingsPanel.classList.remove("hidden");
+      els.settingsToggleBtn.setAttribute("aria-expanded", "true");
+    }
+  }
 
   if (failMsg) {
     els.buildErrorMsg.textContent = failMsg;
